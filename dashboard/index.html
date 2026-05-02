@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TradingBot v2.0 — Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Consolas, monospace;
+            background: #0a0e17;
+            color: #e0e6ed;
+            padding: 20px;
+        }
+        h1 { color: #00d4aa; margin-bottom: 8px; font-size: 1.4em; }
+        h2 { color: #7eb8da; margin: 16px 0 8px; font-size: 1.1em; }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            border-bottom: 1px solid #1a2332;
+            padding-bottom: 12px;
+        }
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 0.85em;
+        }
+        .status-running { background: #0d3320; color: #00d4aa; }
+        .status-halted { background: #3d1515; color: #ff4444; }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+        .card {
+            background: #111927;
+            border: 1px solid #1a2332;
+            border-radius: 8px;
+            padding: 16px;
+        }
+        .card-full { grid-column: 1 / -1; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85em;
+        }
+        th {
+            text-align: left;
+            padding: 6px 8px;
+            border-bottom: 1px solid #1a2332;
+            color: #7eb8da;
+            font-weight: 600;
+        }
+        td {
+            padding: 6px 8px;
+            border-bottom: 1px solid #0d1520;
+        }
+        .pnl-pos { color: #00d4aa; }
+        .pnl-neg { color: #ff4444; }
+        .btn {
+            padding: 6px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.85em;
+            font-weight: bold;
+            margin-left: 8px;
+        }
+        .btn-halt { background: #ff4444; color: white; }
+        .btn-resume { background: #00d4aa; color: #0a0e17; }
+        .btn-refresh { background: #1a2332; color: #7eb8da; }
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            border-bottom: 1px solid #0d1520;
+        }
+        .metric-label { color: #7eb8da; }
+        .metric-value { font-weight: bold; }
+        .alert-item {
+            padding: 6px 8px;
+            border-bottom: 1px solid #0d1520;
+            font-size: 0.82em;
+        }
+        .alert-trade { border-left: 3px solid #00d4aa; }
+        .alert-warning { border-left: 3px solid #ffaa00; }
+        .alert-error { border-left: 3px solid #ff4444; }
+        .alert-info { border-left: 3px solid #4488ff; }
+        .alert-time { color: #555; font-size: 0.8em; }
+        .bot-alive { color: #00d4aa; }
+        .bot-dead { color: #ff4444; }
+        #last-update { color: #555; font-size: 0.8em; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div>
+        <h1>TradingBot v2.0</h1>
+        <span id="last-update">Loading...</span>
+    </div>
+    <div>
+        <span id="system-status" class="status-badge status-running">RUNNING</span>
+        <button class="btn btn-refresh" onclick="refresh()">Refresh</button>
+        <button class="btn btn-halt" onclick="doHalt()">HALT</button>
+        <button class="btn btn-resume" onclick="doResume()">RESUME</button>
+    </div>
+</div>
+
+<div class="grid">
+    <!-- Portfolio Summary -->
+    <div class="card">
+        <h2>Portfolio</h2>
+        <div id="portfolio-metrics"></div>
+    </div>
+
+    <!-- Bot Status -->
+    <div class="card">
+        <h2>Bot Status</h2>
+        <table>
+            <thead><tr><th>Bot</th><th>Status</th><th>Message</th></tr></thead>
+            <tbody id="bot-table"></tbody>
+        </table>
+    </div>
+
+    <!-- India Positions -->
+    <div class="card">
+        <h2>India Positions</h2>
+        <table>
+            <thead><tr><th>Symbol</th><th>Dir</th><th>Entry</th><th>Shares</th><th>P&L</th></tr></thead>
+            <tbody id="india-positions"></tbody>
+        </table>
+    </div>
+
+    <!-- USA Positions -->
+    <div class="card">
+        <h2>USA Positions</h2>
+        <table>
+            <thead><tr><th>Symbol</th><th>Dir</th><th>Entry</th><th>Shares</th><th>P&L</th></tr></thead>
+            <tbody id="usa-positions"></tbody>
+        </table>
+    </div>
+
+    <!-- Recent Trades -->
+    <div class="card card-full">
+        <h2>Recent Trades</h2>
+        <table>
+            <thead><tr><th>Time</th><th>Market</th><th>Symbol</th><th>Dir</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Reason</th></tr></thead>
+            <tbody id="trades-table"></tbody>
+        </table>
+    </div>
+
+    <!-- Alerts -->
+    <div class="card card-full">
+        <h2>Alerts</h2>
+        <div id="alerts-list"></div>
+    </div>
+</div>
+
+<script>
+const API = '';  // Same origin
+
+async function fetchJSON(url) {
+    const resp = await fetch(API + url);
+    return resp.json();
+}
+
+function pnlClass(val) { return val >= 0 ? 'pnl-pos' : 'pnl-neg'; }
+function pnlStr(val) { return (val >= 0 ? '+' : '') + val.toFixed(2); }
+
+async function refresh() {
+    try {
+        const [status, portfolio, trades, alerts] = await Promise.all([
+            fetchJSON('/api/status'),
+            fetchJSON('/api/portfolio'),
+            fetchJSON('/api/trades'),
+            fetchJSON('/api/alerts'),
+        ]);
+
+        // System status
+        const badge = document.getElementById('system-status');
+        if (status.halted) {
+            badge.textContent = 'HALTED';
+            badge.className = 'status-badge status-halted';
+        } else {
+            badge.textContent = 'RUNNING';
+            badge.className = 'status-badge status-running';
+        }
+
+        // Portfolio metrics
+        const pm = document.getElementById('portfolio-metrics');
+        pm.innerHTML = `
+            <div class="metric"><span class="metric-label">Total Capital</span><span class="metric-value">${portfolio.total_capital?.toLocaleString() || 0}</span></div>
+            <div class="metric"><span class="metric-label">Realized P&L</span><span class="metric-value ${pnlClass(portfolio.total_realized || 0)}">${pnlStr(portfolio.total_realized || 0)}</span></div>
+            <div class="metric"><span class="metric-label">Unrealized P&L</span><span class="metric-value ${pnlClass(portfolio.total_unrealized || 0)}">${pnlStr(portfolio.total_unrealized || 0)}</span></div>
+            <div class="metric"><span class="metric-label">Open Positions</span><span class="metric-value">${portfolio.total_positions || 0}</span></div>
+        `;
+
+        // Bot status
+        const bt = document.getElementById('bot-table');
+        bt.innerHTML = '';
+        for (const [name, info] of Object.entries(status.bot_status || {})) {
+            const alive = info.status === 'alive';
+            bt.innerHTML += `<tr>
+                <td>${name}</td>
+                <td class="${alive ? 'bot-alive' : 'bot-dead'}">${info.status || 'unknown'}</td>
+                <td>${info.message || ''}</td>
+            </tr>`;
+        }
+
+        // Positions
+        for (const market of ['india', 'usa']) {
+            const tbody = document.getElementById(`${market}-positions`);
+            tbody.innerHTML = '';
+            const positions = status.positions?.[market] || {};
+            for (const [sym, pos] of Object.entries(positions)) {
+                const pnl = pos.unrealized_pnl || 0;
+                tbody.innerHTML += `<tr>
+                    <td>${sym}</td>
+                    <td>${pos.direction}</td>
+                    <td>${pos.entry_price?.toFixed(2)}</td>
+                    <td>${pos.shares}</td>
+                    <td class="${pnlClass(pnl)}">${pnlStr(pnl)}</td>
+                </tr>`;
+            }
+            if (Object.keys(positions).length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="color:#555">No positions</td></tr>';
+            }
+        }
+
+        // Trades
+        const tt = document.getElementById('trades-table');
+        tt.innerHTML = '';
+        const recentTrades = (trades.trades || []).slice(-20).reverse();
+        for (const t of recentTrades) {
+            const pnl = t.gross_pnl || 0;
+            tt.innerHTML += `<tr>
+                <td>${(t.exit_time || '').slice(0, 19)}</td>
+                <td>${t.market || ''}</td>
+                <td>${t.symbol}</td>
+                <td>${t.direction}</td>
+                <td>${t.entry_price?.toFixed(2)}</td>
+                <td>${t.exit_price?.toFixed(2)}</td>
+                <td class="${pnlClass(pnl)}">${pnlStr(pnl)}</td>
+                <td>${t.exit_reason || ''}</td>
+            </tr>`;
+        }
+
+        // Alerts
+        const al = document.getElementById('alerts-list');
+        al.innerHTML = '';
+        const recentAlerts = (alerts.alerts || []).slice(-30).reverse();
+        for (const a of recentAlerts) {
+            al.innerHTML += `<div class="alert-item alert-${a.level}">
+                <span class="alert-time">${(a.timestamp || '').slice(0, 19)}</span>
+                <strong>[${a.source}]</strong> ${a.message}
+            </div>`;
+        }
+
+        document.getElementById('last-update').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+    } catch (e) {
+        document.getElementById('last-update').textContent = 'Error: ' + e.message;
+    }
+}
+
+async function doHalt() {
+    if (confirm('HALT all trading?')) {
+        await fetch('/api/halt', { method: 'POST' });
+        refresh();
+    }
+}
+
+async function doResume() {
+    await fetch('/api/resume', { method: 'POST' });
+    refresh();
+}
+
+// Auto-refresh every 10 seconds
+refresh();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>

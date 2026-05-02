@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+reports/*.parquet
+reports/*.csv
+*.log
+.vscode/
+.idea/

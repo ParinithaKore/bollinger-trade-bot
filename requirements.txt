@@ -1,0 +1,30 @@
+# Core
+pandas>=2.0.0
+numpy>=1.26.0
+python-dotenv>=1.0.0
+
+# Data
+yfinance>=0.2.36
+
+# Indicators
+pandas-ta-openbb>=0.4.24
+
+# Backtesting
+vectorbt>=0.26.0
+
+# Charts + Reporting
+plotly>=5.18.0
+jinja2>=3.1.0
+
+# Timezone
+pytz>=2024.1
+
+# Database
+sqlalchemy>=2.0.0
+
+# Utilities
+requests>=2.31.0
+
+# Broker SDKs — Phase 2
+upstox-python-sdk>=2.20.0
+alpaca-py>=0.8.0
